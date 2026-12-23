@@ -348,7 +348,13 @@ async function main() {
   let freshAdsFetched = 0;
 
   while (pageIndex < MAX_LIST_PAGES) {
-    const page = await fetchListPage(pagination);
+    let page;
+    try {
+      page = await fetchListPage(pagination);
+    } catch (error) {
+      console.log(`list page ${pageIndex} failed: ${error.message} — stopping with collected data`);
+      break;
+    }
     listPagesFetched += 1;
 
     if (page.rows.length === 0) {
