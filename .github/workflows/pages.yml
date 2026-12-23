@@ -42,9 +42,9 @@ jobs:
           SNAPSHOT_CACHE: .cache/snapshot-cache.json
           REQUEST_INTERVAL_MS: '550'
           FRESH_PAGES_PER_RUN: '20'
-          BACKFILL_PAGES_PER_RUN: '150'
-          DETAILS_PER_RUN: '1500'
-          FIRST_DETAILS_PER_RUN: '300'
+          BACKFILL_PAGES_PER_RUN: '0'
+          DETAILS_PER_RUN: '0'
+          FIRST_DETAILS_PER_RUN: '0'
         run: node scripts/snapshot.js
 
       - name: Save snapshot cache
@@ -57,8 +57,6 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
