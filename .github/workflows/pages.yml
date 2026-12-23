@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,11 +14,12 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,7 +40,11 @@ jobs:
       - name: Build listing snapshot
         env:
           SNAPSHOT_CACHE: .cache/snapshot-cache.json
-          DETAIL_CONCURRENCY: '10'
+          REQUEST_INTERVAL_MS: '550'
+          FRESH_PAGES_PER_RUN: '20'
+          BACKFILL_PAGES_PER_RUN: '150'
+          DETAILS_PER_RUN: '1500'
+          FIRST_DETAILS_PER_RUN: '300'
         run: node scripts/snapshot.js
 
       - name: Save snapshot cache

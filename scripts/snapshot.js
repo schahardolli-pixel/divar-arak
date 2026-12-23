@@ -3,12 +3,14 @@
 /*
  * Snapshot builder for Divar Arak real-estate listings.
  *
- * - Crawls the whole "real-estate" listing stream of city Arak (id 15),
- *   newest first, using Divar's public API.
- * - Fetches full text details (description, facts, features) once per ad and
- *   keeps them in a local cache between runs, so hourly updates stay fast.
- * - Writes static JSON pages into docs/data/<category>/<page>.json, ready for
- *   GitHub Pages.
+ * Divar's public API rate-limits heavily, so this builder works in small,
+ * paced steps and keeps a local cache between runs:
+ *   - every run checks the newest pages for new ads,
+ *   - then crawls a limited number of older pages (backfill),
+ *   - then fetches full text details for a limited number of ads,
+ *   - finally writes static JSON pages into docs/data/.
+ * GitHub Actions runs it every 30 minutes, so the snapshot keeps filling up
+ * and stays up to date without any server.
  */
 
 const fs = require('fs');
@@ -22,10 +24,17 @@ const CACHE_PATH = process.env.SNAPSHOT_CACHE
   : path.join(ROOT, '.cache', 'snapshot-cache.json');
 
 const PAGE_SIZE = 24;
-const DETAIL_CONCURRENCY = Number(process.env.DETAIL_CONCURRENCY || 10);
+
+// One request at a time, lightly spaced, to stay under Divar's rate limit.
+const REQUEST_INTERVAL_MS = Number(process.env.REQUEST_INTERVAL_MS || 550);
 const REQUEST_TIMEOUT_MS = 20000;
-const MAX_LIST_PAGES = Number(process.env.MAX_LIST_PAGES || 1500);
 const MAX_RETRIES = 4;
+
+const FRESH_PAGES_PER_RUN = Number(process.env.FRESH_PAGES_PER_RUN || 20);
+const BACKFILL_PAGES_PER_RUN = Number(process.env.BACKFILL_PAGES_PER_RUN || 150);
+const MAX_BACKFILL_PAGES = Number(process.env.MAX_BACKFILL_PAGES || 2000);
+const DETAILS_PER_RUN = Number(process.env.DETAILS_PER_RUN || 1500);
+const FIRST_DETAILS_PER_RUN = Number(process.env.FIRST_DETAILS_PER_RUN || 300);
 
 const HEADERS = {
   'content-type': 'application/json',
@@ -66,8 +75,17 @@ const CATEGORIES = [
   { slug: 'workspace', title: 'دفتر کار و فضای آموزشی' },
 ];
 
+let lastRequestAt = 0;
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function pace() {
+  const now = Date.now();
+  const wait = Math.max(0, lastRequestAt + REQUEST_INTERVAL_MS - now);
+  if (wait > 0) await sleep(wait);
+  lastRequestAt = Date.now();
 }
 
 function clean(value) {
@@ -81,15 +99,29 @@ async function requestJson(url, options, { allowNotFound = false, label = '' } =
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
     try {
+      await pace();
       const response = await fetch(url, {
         ...(options || {}),
         headers: { ...HEADERS, ...((options && options.headers) || {}) },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
-      if (response.status === 404 && allowNotFound) return null;
+      if (response.status === 404 && allowNotFound) {
+        await response.text().catch(() => '');
+        return null;
+      }
+
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get('retry-after')) || 0;
+        await response.text().catch(() => '');
+        const error = new Error('HTTP 429');
+        error.status = 429;
+        error.retryAfterMs = Math.max(retryAfter * 1000, 3000 * attempt);
+        throw error;
+      }
 
       if (!response.ok) {
+        await response.text().catch(() => '');
         const error = new Error(`HTTP ${response.status}`);
         error.status = response.status;
         throw error;
@@ -103,32 +135,13 @@ async function requestJson(url, options, { allowNotFound = false, label = '' } =
       const retriable = !status || status === 429 || status >= 500;
       if (!retriable) throw error;
       if (attempt < MAX_RETRIES) {
-        await sleep(400 * attempt * attempt);
+        const extra = (error && error.retryAfterMs) || 500 * attempt * attempt;
+        await sleep(extra);
       }
     }
   }
 
   throw new Error(`درخواست ناموفق (${label || url}): ${lastError && lastError.message}`);
-}
-
-async function mapLimit(items, limit, worker) {
-  const results = new Array(items.length);
-  let nextIndex = 0;
-
-  async function run() {
-    for (;;) {
-      const index = nextIndex;
-      nextIndex += 1;
-      if (index >= items.length) return;
-      results[index] = await worker(items[index], index);
-    }
-  }
-
-  const workers = [];
-  const count = Math.min(Math.max(1, limit), items.length);
-  for (let i = 0; i < count; i += 1) workers.push(run());
-  await Promise.all(workers);
-  return results;
 }
 
 function parseListRow(widget) {
@@ -265,7 +278,7 @@ async function fetchListPage(pagination) {
   const root = await requestJson(
     SEARCH_URL,
     { method: 'POST', body: JSON.stringify(body) },
-    { label: ' صفحهٔ فهرست' }
+    { label: 'صفحهٔ فهرست' }
   );
 
   const widgets = Array.isArray(root.list_widgets) ? root.list_widgets : [];
@@ -299,22 +312,59 @@ async function fetchDetail(token) {
   };
 }
 
+function makeAd(row) {
+  return {
+    token: row.token,
+    title: row.title,
+    price: row.price,
+    highlight: row.highlight,
+    location: row.location,
+    district: row.district,
+    topText: row.topText,
+    category: '',
+    unavailableAfter: '',
+    details: null,
+  };
+}
+
+function updateAdFromRow(ad, row) {
+  ad.title = row.title;
+  ad.price = row.price;
+  ad.highlight = row.highlight;
+  ad.location = row.location;
+  ad.district = row.district;
+  ad.topText = row.topText;
+}
+
 function loadCache() {
+  const fallback = { order: [], ads: {}, backfill: { started: false, done: false, pagination: null } };
+
   try {
     const raw = fs.readFileSync(CACHE_PATH, 'utf8');
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.ads && typeof parsed.ads === 'object') {
-      return {
-        order: Array.isArray(parsed.order) ? parsed.order : [],
-        ads: parsed.ads,
-      };
-    }
+    if (!parsed || !parsed.ads || typeof parsed.ads !== 'object') return fallback;
+
+    const backfill = parsed.backfill && typeof parsed.backfill === 'object'
+      ? {
+          started: Boolean(parsed.backfill.started),
+          done: Boolean(parsed.backfill.done),
+          pagination: parsed.backfill.pagination && typeof parsed.backfill.pagination === 'object'
+            ? parsed.backfill.pagination
+            : null,
+        }
+      : { started: false, done: false, pagination: null };
+
+    return {
+      order: Array.isArray(parsed.order) ? parsed.order.filter((token) => parsed.ads[token]) : [],
+      ads: parsed.ads,
+      backfill,
+    };
   } catch (error) {
     if (error && error.code !== 'ENOENT') {
       console.log('cache read failed, starting fresh:', error.message);
     }
+    return fallback;
   }
-  return { order: [], ads: {} };
 }
 
 function outputRow(ad) {
@@ -335,114 +385,143 @@ async function main() {
   const startedAt = Date.now();
   const cache = loadCache();
   const ads = cache.ads;
-  const knownOrder = cache.order.filter((token) => ads[token]);
+  const oldOrder = cache.order;
+  const backfill = cache.backfill;
+  const firstRun = Object.keys(ads).length === 0;
 
-  console.log(`cache: ${Object.keys(ads).length} ads, ${knownOrder.length} ordered`);
-  console.log('crawling newest real-estate pages until reaching known ads...');
+  console.log(`cache: ${Object.keys(ads).length} ads, ${oldOrder.length} ordered, backfill done=${backfill.done}`);
 
-  const crawledTokens = [];
-  const crawledSet = new Set();
+  // ---------------------------------------------------------------------
+  // 1) Fresh crawl: newest pages, to pick up new ads and list-level edits.
+  // ---------------------------------------------------------------------
+  const freshTokens = [];
+  const freshSet = new Set();
+  let freshNewCount = 0;
   let pagination = null;
-  let pageIndex = 0;
-  let listPagesFetched = 0;
-  let freshAdsFetched = 0;
+  let nextPaginationAfterFresh = null;
+  let freshReachedEnd = false;
 
-  while (pageIndex < MAX_LIST_PAGES) {
+  for (let i = 0; i < FRESH_PAGES_PER_RUN; i += 1) {
     let page;
     try {
       page = await fetchListPage(pagination);
     } catch (error) {
-      console.log(`list page ${pageIndex} failed: ${error.message} — stopping with collected data`);
+      console.log(`fresh page ${i} failed: ${error.message}`);
       break;
     }
-    listPagesFetched += 1;
 
     if (page.rows.length === 0) {
-      console.log(`page ${pageIndex}: no rows — stop`);
+      freshReachedEnd = true;
       break;
     }
 
-    const unknownRows = [];
+    let unknownOnPage = 0;
     for (const row of page.rows) {
       const existing = ads[row.token];
       if (existing) {
-        existing.title = row.title;
-        existing.price = row.price;
-        existing.highlight = row.highlight;
-        existing.location = row.location;
-        existing.district = row.district;
-        existing.topText = row.topText;
+        updateAdFromRow(existing, row);
       } else {
-        unknownRows.push(row);
+        ads[row.token] = makeAd(row);
+        unknownOnPage += 1;
+        freshNewCount += 1;
       }
-    }
-
-    if (unknownRows.length > 0) {
-      console.log(`page ${pageIndex}: ${unknownRows.length} new ads — fetching details`);
-      await mapLimit(unknownRows, DETAIL_CONCURRENCY, async (row) => {
-        let detail = null;
-        try {
-          detail = await fetchDetail(row.token);
-        } catch (error) {
-          console.log(`detail failed for ${row.token}: ${error.message}`);
-        }
-
-        const ad = {
-          token: row.token,
-          title: row.title,
-          price: row.price,
-          highlight: row.highlight,
-          location: row.location,
-          district: row.district,
-          topText: row.topText,
-          category: '',
-          unavailableAfter: '',
-          details: null,
-        };
-
-        if (detail) {
-          ad.category = detail.category;
-          ad.unavailableAfter = detail.unavailableAfter;
-          ad.details = detail.details;
-        } else {
-          // Deleted or unavailable ad: keep it briefly, then let it drop out.
-          ad.unavailableAfter = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
-        }
-
-        ads[row.token] = ad;
-        freshAdsFetched += 1;
-      });
     }
 
     for (const row of page.rows) {
-      const ad = ads[row.token];
-      if (ad && !crawledSet.has(row.token)) {
-        crawledSet.add(row.token);
-        crawledTokens.push(row.token);
+      if (!freshSet.has(row.token) && ads[row.token]) {
+        freshSet.add(row.token);
+        freshTokens.push(row.token);
       }
     }
 
-    if (unknownRows.length === 0) {
-      console.log(`page ${pageIndex}: all ads known — stop`);
+    if (unknownOnPage === 0) {
+      console.log(`fresh page ${i}: all ads known — caught up`);
+      nextPaginationAfterFresh = page.nextPagination;
       break;
     }
 
     if (!page.hasNext || !page.nextPagination) {
-      console.log(`page ${pageIndex}: last page — stop`);
+      freshReachedEnd = true;
       break;
     }
 
     pagination = page.nextPagination;
-    pageIndex += 1;
+    nextPaginationAfterFresh = pagination;
   }
 
-  console.log(`list pages fetched: ${listPagesFetched}, new ads: ${freshAdsFetched}`);
+  console.log(`fresh: ${freshTokens.length} rows, ${freshNewCount} new ads`);
 
-  // Merge crawl order with previous order; keep cache order for older ads.
-  const mergedOrder = crawledTokens.slice();
-  for (const token of knownOrder) {
-    if (!crawledSet.has(token) && ads[token]) mergedOrder.push(token);
+  // ---------------------------------------------------------------------
+  // 2) Backfill: continue crawling older pages, a limited number per run.
+  // ---------------------------------------------------------------------
+  const backfillNewTokens = [];
+
+  if (freshReachedEnd) {
+    backfill.started = true;
+    backfill.done = true;
+  } else if (!backfill.started) {
+    backfill.started = true;
+    backfill.pagination = nextPaginationAfterFresh;
   }
+
+  let backfillPages = 0;
+  if (!backfill.done && MAX_BACKFILL_PAGES > 0) {
+    let cursor = backfill.pagination;
+    for (let i = 0; i < BACKFILL_PAGES_PER_RUN; i += 1) {
+      let page;
+      try {
+        page = await fetchListPage(cursor);
+      } catch (error) {
+        console.log(`backfill page ${i} failed: ${error.message}`);
+        break;
+      }
+
+      if (page.rows.length === 0) {
+        backfill.done = true;
+        break;
+      }
+
+      for (const row of page.rows) {
+        const existing = ads[row.token];
+        if (existing) {
+          updateAdFromRow(existing, row);
+        } else {
+          ads[row.token] = makeAd(row);
+          backfillNewTokens.push(row.token);
+        }
+      }
+
+      backfillPages += 1;
+
+      if (!page.hasNext || !page.nextPagination) {
+        backfill.done = true;
+        break;
+      }
+
+      cursor = page.nextPagination;
+      backfill.pagination = cursor;
+    }
+  }
+
+  console.log(`backfill: ${backfillPages} pages, ${backfillNewTokens.length} new ads, done=${backfill.done}`);
+
+  // ---------------------------------------------------------------------
+  // 3) Build the final newest-first order.
+  // ---------------------------------------------------------------------
+  const nextOrder = [];
+  const usedTokens = new Set();
+
+  function addToOrder(token) {
+    if (!token || !ads[token] || usedTokens.has(token)) return;
+    usedTokens.add(token);
+    nextOrder.push(token);
+  }
+
+  freshTokens.forEach(addToOrder);
+  for (const token of oldOrder) {
+    if (!freshSet.has(token)) addToOrder(token);
+  }
+  backfillNewTokens.forEach(addToOrder);
 
   // Prune ads that expired long ago to keep the cache small.
   const now = Date.now();
@@ -456,7 +535,52 @@ async function main() {
     }
   }
 
-  const activeTokens = mergedOrder.filter((token) => {
+  // ---------------------------------------------------------------------
+  // 4) Fetch missing full-text details for a limited number of ads.
+  //    Always newest-first, so new ads get their details first.
+  // ---------------------------------------------------------------------
+  const detailsBudget = firstRun ? FIRST_DETAILS_PER_RUN : DETAILS_PER_RUN;
+  let detailsTried = 0;
+  let detailsOk = 0;
+  let detailsGone = 0;
+  let detailsFailed = 0;
+
+  for (const token of nextOrder) {
+    if (detailsTried >= detailsBudget) break;
+    const ad = ads[token];
+    if (!ad || ad.details || ad.detailGone) continue;
+
+    detailsTried += 1;
+
+    let detail = null;
+    try {
+      detail = await fetchDetail(token);
+    } catch (error) {
+      detailsFailed += 1;
+      console.log(`detail failed for ${token}: ${error.message}`);
+      continue;
+    }
+
+    if (!detail) {
+      detailsGone += 1;
+      ad.detailGone = true;
+      ad.unavailableAfter = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+      continue;
+    }
+
+    ad.category = detail.category;
+    ad.unavailableAfter = detail.unavailableAfter;
+    ad.details = detail.details;
+    delete ad.detailGone;
+    detailsOk += 1;
+  }
+
+  console.log(`details: tried=${detailsTried}, ok=${detailsOk}, gone=${detailsGone}, failed=${detailsFailed}`);
+
+  // ---------------------------------------------------------------------
+  // 5) Write the static snapshot.
+  // ---------------------------------------------------------------------
+  const activeTokens = nextOrder.filter((token) => {
     const ad = ads[token];
     if (!ad) return false;
     if (!ad.unavailableAfter) return true;
@@ -465,9 +589,7 @@ async function main() {
   });
 
   const activeAds = activeTokens.map((token) => ads[token]);
-  console.log(`active ads: ${activeAds.length}`);
 
-  // Prepare output directory.
   fs.rmSync(DOCS_DATA, { recursive: true, force: true });
   fs.mkdirSync(DOCS_DATA, { recursive: true });
 
@@ -517,20 +639,24 @@ async function main() {
   fs.writeFileSync(path.join(DOCS_DATA, 'index.json'), JSON.stringify(index));
   filesWritten += 1;
 
-  // Save cache for the next run.
+  // ---------------------------------------------------------------------
+  // 6) Save the cache for the next run.
+  // ---------------------------------------------------------------------
+  const cacheOrder = nextOrder.filter((token) => ads[token]);
   fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
   fs.writeFileSync(
     CACHE_PATH,
     JSON.stringify({
-      version: 1,
+      version: 2,
       savedAt: new Date().toISOString(),
-      order: activeTokens,
+      order: cacheOrder,
       ads,
+      backfill,
     })
   );
 
   const seconds = Math.round((Date.now() - startedAt) / 1000);
-  console.log(`done in ${seconds}s: ${activeAds.length} ads, ${filesWritten} files`);
+  console.log(`done in ${seconds}s: ${activeAds.length} active ads, ${filesWritten} files, backfill done=${backfill.done}`);
 }
 
 main().catch((error) => {
