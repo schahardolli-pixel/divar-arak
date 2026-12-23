@@ -1,0 +1,21 @@
+{
+  "name": "املاک اراک",
+  "short_name": "املاک اراک",
+  "description": "آگهی‌های املاک دیوار در اراک، فقط متنی و بدون تصویر",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121110",
+  "theme_color": "#f4f1ec",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

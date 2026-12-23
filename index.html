@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d92b2b">
+<title>املاک اراک | دیوار</title>
+<style>
+  :root {
+    --bg: #f4f1ec;
+    --card: #fffdf9;
+    --text: #1f1c18;
+    --muted: #7a7268;
+    --line: #e6dfd5;
+    --accent: #d92b2b;
+    --accent-soft: #fdeceb;
+    --panel: #f0ebe3;
+    --shadow: 0 1px 2px rgba(31, 28, 24, 0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121110;
+      --card: #1c1a17;
+      --text: #f2ede6;
+      --muted: #a69d91;
+      --line: #2e2a25;
+      --accent: #ff5a52;
+      --accent-soft: #3a1f1d;
+      --panel: #26231f;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Vazirmatn", Tahoma, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-text-size-adjust: 100%;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    padding-top: max(12px, env(safe-area-inset-top));
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-badge {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    font-weight: 800;
+    box-shadow: var(--shadow);
+  }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.4; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .icon-btn {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .icon-btn:disabled { opacity: 0.45; cursor: default; }
+  .icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-btn:active { transform: scale(0.96); }
+  .cats {
+    position: sticky;
+    top: var(--topbar-h, calc(65px + env(safe-area-inset-top)));
+    z-index: 15;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 10px 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat {
+    flex: 0 0 auto;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .cat[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: var(--shadow);
+  }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px 0;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  main { padding-bottom: env(safe-area-inset-bottom); }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 14px 4px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card.is-loading { border-style: dashed; }
+  .head { display: flex; flex-direction: column; gap: 6px; }
+  .title { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.6; }
+  .price-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .price { font-size: 18px; font-weight: 800; }
+  .tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 2px 10px;
+  }
+  .top { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .loc { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  .pin { width: 14px; height: 14px; fill: currentColor; flex: 0 0 auto; }
+  .details { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .d-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  .d-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  .subtitle { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .desc-panel {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .desc {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.9;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .facts {
+    margin: 0;
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 2px 12px;
+  }
+  .fact {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .fact:last-child { border-bottom: 0; }
+  .fact dt { margin: 0; font-size: 13px; color: var(--muted); }
+  .fact dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .features-panel {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .features-panel h3 { margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .features { margin: 0; font-size: 13px; white-space: pre-wrap; }
+  .date { margin: 0; font-size: 11px; color: var(--muted); white-space: pre-wrap; }
+  .chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin-top: 10px;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--panel);
+    border-radius: 999px;
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
+  .state { padding: 24px 16px; }
+  .state-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 18px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .state-card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+  .state-card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .state-card .spinner { margin: 0 auto 12px; }
+  button.primary, button.ghost, button.retry {
+    font-family: inherit;
+    cursor: pointer;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  button.primary {
+    margin-top: 14px;
+    padding: 10px 20px;
+    font-size: 14px;
+    border: 0;
+    background: var(--accent);
+    color: #fff;
+  }
+  button.ghost, button.retry {
+    padding: 6px 14px;
+    font-size: 12px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--accent);
+  }
+  .footer {
+    padding: 8px 16px 24px;
+    min-height: 24px;
+  }
+  .footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 12px;
+  }
+  #footerEnd {
+    margin: 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 12px;
+  }
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    display: inline-block;
+    flex: 0 0 auto;
+    animation: spin 0.8s linear infinite;
+  }
+  .spinner.big { width: 26px; height: 26px; border-width: 3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation-duration: 2.4s; }
+    .icon-btn:active { transform: none; }
+  }
+  #sentinel { height: 1px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge" aria-hidden="true">د</div>
+    <div>
+      <h1>املاک اراک</h1>
+      <p>آگهی‌های املاک دیوار در اراک، فقط متنی و بدون تصویر</p>
+    </div>
+  </div>
+  <button type="button" id="refresh" class="icon-btn" aria-label="به‌روزرسانی">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+  </button>
+</header>
+
+<nav id="cats" class="cats" aria-label="دسته‌بندی املاک"></nav>
+
+<div class="meta">
+  <span>شهر: اراک</span>
+  <span id="updated" hidden></span>
+</div>
+
+<main>
+  <section id="state" class="state" hidden>
+    <div id="stateLoading" class="state-card" hidden>
+      <span class="spinner big" aria-hidden="true"></span>
+      <p>در حال دریافت آگهی‌های املاک اراک…</p>
+    </div>
+    <div id="stateError" class="state-card" hidden>
+      <h2>ارتباط برقرار نشد</h2>
+      <p id="stateErrorText"></p>
+      <button type="button" id="stateRetry" class="primary">تلاش دوباره</button>
+    </div>
+    <div id="stateEmpty" class="state-card" hidden>
+      <h2>آگهی‌ای پیدا نشد</h2>
+      <p>در این دسته‌بندی فعلاً آگهی‌ای در اراک ثبت نشده است.</p>
+    </div>
+  </section>
+
+  <section id="list" class="list" aria-live="polite"></section>
+
+  <footer id="footer" class="footer" hidden>
+    <div id="footerLoading" class="footer-inner" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <span>در حال دریافت آگهی‌های بیشتر…</span>
+    </div>
+    <div id="footerError" class="footer-inner" hidden>
+      <span>دریافت آگهی‌های بیشتر ممکن نشد.</span>
+      <button type="button" id="footerRetry" class="ghost">تلاش دوباره</button>
+    </div>
+    <p id="footerEnd" hidden>انتهای آگهی‌های این دسته‌بندی</p>
+  </footer>
+  <div id="sentinel" aria-hidden="true"></div>
+</main>
+
+<template id="card-tpl">
+  <article class="card is-loading">
+    <div class="head">
+      <h2 class="title"></h2>
+      <div class="price-row">
+        <span class="price" hidden></span>
+        <span class="tag" hidden></span>
+      </div>
+      <p class="top" hidden></p>
+      <p class="loc" hidden>
+        <svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+        <span class="loc-text"></span>
+      </p>
+    </div>
+    <div class="details">
+      <div class="d-loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>در حال خواندن توضیحات و مشخصات…</span>
+      </div>
+      <p class="subtitle" hidden></p>
+      <div class="desc-panel" hidden><p class="desc"></p></div>
+      <dl class="facts" hidden></dl>
+      <div class="features-panel" hidden>
+        <h3>امکانات</h3>
+        <p class="features"></p>
+      </div>
+      <p class="date" hidden></p>
+      <div class="d-error" hidden>
+        <span>دریافت توضیحات ممکن نشد</span>
+        <button type="button" class="retry">تلاش دوباره</button>
+      </div>
+    </div>
+    <div class="chips" hidden></div>
+  </article>
+</template>
+
+<script>
+(function () {
+  'use strict';
+
+  // دسته‌های بخش املاک دیوار (همان درخت دسته‌بندی خود دیوار)
+  var CATEGORIES = [
+    { slug: 'real-estate', title: 'همهٔ آگهی‌های املاک' },
+    { slug: 'apartment-sell', title: 'فروش آپارتمان' },
+    { slug: 'residential-sell', title: 'همهٔ فروش مسکونی' },
+    { slug: 'house-villa-sell', title: 'فروش خانه و ویلا' },
+    { slug: 'plot-old', title: 'زمین و ملک کلنگی' },
+    { slug: 'apartment-rent', title: 'اجارهٔ آپارتمان' },
+    { slug: 'residential-rent', title: 'همهٔ اجارهٔ مسکونی' },
+    { slug: 'house-villa-rent', title: 'اجارهٔ خانه و ویلا' },
+    { slug: 'commercial-sell', title: 'فروش اداری و تجاری' },
+    { slug: 'office-sell', title: 'دفتر کار، اتاق اداری، مطب' },
+    { slug: 'shop-sell', title: 'مغازه و غرفه' },
+    { slug: 'industry-agriculture-business-sell', title: 'صنعتی، کشاورزی، تجاری' },
+    { slug: 'commercial-rent', title: 'اجارهٔ اداری و تجاری' },
+    { slug: 'office-rent', title: 'اجارهٔ دفتر کار، اتاق اداری، مطب' },
+    { slug: 'shop-rent', title: 'اجارهٔ مغازه و غرفه' },
+    { slug: 'industry-agriculture-business-rent', title: 'اجارهٔ صنعتی، کشاورزی، تجاری' },
+    { slug: 'real-estate-services', title: 'پروژه‌های ساخت‌وساز' },
+    { slug: 'partnership', title: 'مشارکت در ساخت' },
+    { slug: 'presell', title: 'پیش‌فروش' },
+    { slug: 'temporary-rent', title: 'اجارهٔ کوتاه‌مدت' },
+    { slug: 'suite-apartment', title: 'آپارتمان و سوئیت' },
+    { slug: 'villa', title: 'ویلا و باغ' },
+    { slug: 'workspace', title: 'دفتر کار و فضای آموزشی' }
+  ];
+
+  var MAX_DETAILS = 6;
+
+  var els = {
+    cats: document.getElementById('cats'),
+    refresh: document.getElementById('refresh'),
+    updated: document.getElementById('updated'),
+    state: document.getElementById('state'),
+    stateLoading: document.getElementById('stateLoading'),
+    stateError: document.getElementById('stateError'),
+    stateErrorText: document.getElementById('stateErrorText'),
+    stateRetry: document.getElementById('stateRetry'),
+    stateEmpty: document.getElementById('stateEmpty'),
+    list: document.getElementById('list'),
+    footer: document.getElementById('footer'),
+    footerLoading: document.getElementById('footerLoading'),
+    footerError: document.getElementById('footerError'),
+    footerRetry: document.getElementById('footerRetry'),
+    footerEnd: document.getElementById('footerEnd'),
+    sentinel: document.getElementById('sentinel'),
+    template: document.getElementById('card-tpl')
+  };
+
+  var state = {
+    category: CATEGORIES[0],
+    seen: new Set(),
+    generation: 0,
+    nextPagination: null,
+    hasMore: false,
+    loading: false,
+    loadingMore: false,
+    loadError: null,
+    updatedAt: null,
+    detailQueue: [],
+    activeDetails: 0
+  };
+
+  // MARK: - Helpers
+
+  function clean(value) {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  function renderCategories() {
+    els.cats.replaceChildren();
+    CATEGORIES.forEach(function (category) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cat';
+      button.textContent = category.title;
+      button.setAttribute('aria-pressed', String(category.slug === state.category.slug));
+      button.addEventListener('click', function () {
+        selectCategory(category);
+      });
+      els.cats.appendChild(button);
+    });
+  }
+
+  function selectCategory(category) {
+    if (category.slug === state.category.slug) return;
+    state.category = category;
+    renderCategories();
+    reload();
+  }
+
+  // MARK: - Rendering state
+
+  function render() {
+    var hasRows = state.seen.size > 0;
+
+    els.state.hidden = hasRows;
+    els.stateLoading.hidden = !( !hasRows && state.loading );
+    els.stateError.hidden = !( !hasRows && !state.loading && state.loadError );
+    els.stateEmpty.hidden = !( !hasRows && !state.loading && !state.loadError );
+    if (state.loadError) {
+      els.stateErrorText.textContent = state.loadError;
+    }
+
+    var showFooterLoading = hasRows && state.loadingMore;
+    var showFooterError = hasRows && !state.loadingMore && !!state.loadError;
+    var showFooterEnd = hasRows && !state.loadingMore && !state.loadError && !state.hasMore && !state.loading;
+
+    els.footer.hidden = !(showFooterLoading || showFooterError || showFooterEnd);
+    els.footerLoading.hidden = !showFooterLoading;
+    els.footerError.hidden = !showFooterError;
+    els.footerEnd.hidden = !showFooterEnd;
+
+    els.refresh.disabled = state.loading;
+    if (state.updatedAt) {
+      els.updated.textContent = 'آخرین به‌روزرسانی: ' +
+        state.updatedAt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+      els.updated.hidden = false;
+    } else {
+      els.updated.hidden = true;
+    }
+  }
+
+  // MARK: - List parsing
+
+  function parseRows(root) {
+    var rows = [];
+    var widgets = Array.isArray(root.list_widgets) ? root.list_widgets : [];
+    widgets.forEach(function (widget) {
+      if (!widget || widget.widget_type !== 'POST_ROW') return;
+      var row = widget.data || {};
+      var token = typeof row.token === 'string' ? row.token : '';
+      if (!token) return;
+      var action = row.action || {};
+      var payload = action.payload || {};
+      var webInfo = payload.web_info || {};
+      rows.push({
+        token: token,
+        title: typeof row.title === 'string' ? row.title : '',
+        price: typeof row.middle_description_text === 'string' ? row.middle_description_text : '',
+        highlight: typeof row.red_text === 'string' ? row.red_text : '',
+        location: typeof row.bottom_description_text === 'string' ? row.bottom_description_text : '',
+        district: typeof webInfo.district_persian === 'string' ? webInfo.district_persian : '',
+        topText: typeof row.top_description_text === 'string' ? row.top_description_text : ''
+      });
+    });
+    return rows;
+  }
+
+  // MARK: - Detail parsing
+
+  function parseDetails(root) {
+    var out = { subtitle: '', description: '', dateText: '', facts: [], features: [], chips: [] };
+    var factKeys = new Set();
+    var featureKeys = new Set();
+    var chipKeys = new Set();
+
+    function addFact(rawTitle, rawValue) {
+      var title = clean(rawTitle);
+      var value = clean(rawValue);
+      if (!title || !value) return;
+      var key = title + '\u0000' + value;
+      if (factKeys.has(key)) return;
+      factKeys.add(key);
+      out.facts.push([title, value]);
+    }
+
+    function addFeature(rawTitle) {
+      var title = clean(rawTitle);
+      if (!title || featureKeys.has(title)) return;
+      featureKeys.add(title);
+      out.features.push(title);
+    }
+
+    function addChip(rawText) {
+      var text = clean(rawText);
+      if (!text || chipKeys.has(text)) return;
+      chipKeys.add(text);
+      out.chips.push(text);
+    }
+
+    function collect(widgets) {
+      (Array.isArray(widgets) ? widgets : []).forEach(function (widget) {
+        if (!widget) return;
+        var type = widget.widget_type || '';
+        var data = widget.data || {};
+        if (type === 'UNEXPANDABLE_ROW') {
+          addFact(data.title, data.value);
+        } else if (type === 'GROUP_INFO_ROW') {
+          (Array.isArray(data.items) ? data.items : []).forEach(function (item) {
+            if (item) addFact(item.title, item.value);
+          });
+        } else if (type === 'FEATURE_ROW') {
+          addFeature(data.title);
+        } else if (type === 'GROUP_FEATURE_ROW') {
+          (Array.isArray(data.items) ? data.items : []).forEach(function (item) {
+            if (item) addFeature(item.title);
+          });
+        } else if (type === 'WRAPPER_ROW') {
+          var chips = data.chip_list && Array.isArray(data.chip_list.chips) ? data.chip_list.chips : [];
+          chips.forEach(function (chip) {
+            if (chip) addChip(chip.text);
+          });
+        } else if (type === 'SELECTOR_ROW') {
+          var payload = data.action && data.action.payload ? data.action.payload : {};
+          var modal = payload.modal_page || {};
+          collect(modal.widget_list);
+        }
+      });
+    }
+
+    var sections = Array.isArray(root.sections) ? root.sections : [];
+    sections.forEach(function (section) {
+      if (!section) return;
+      var name = section.section_name || '';
+      var widgets = Array.isArray(section.widgets) ? section.widgets : [];
+
+      if (name === 'TITLE') {
+        widgets.forEach(function (widget) {
+          if (!widget || widget.widget_type !== 'EXPANDABLE_SECTION') return;
+          var data = widget.data || {};
+          var subtitle = clean(data.title);
+          if (subtitle) out.subtitle = subtitle;
+          var dates = [];
+          (Array.isArray(data.widget_list) ? data.widget_list : []).forEach(function (inner) {
+            if (!inner || inner.widget_type !== 'DESCRIPTION_ROW') return;
+            var text = clean(inner.data && inner.data.text);
+            if (text) dates.push(text);
+          });
+          if (dates.length) out.dateText = dates.join('\n');
+        });
+      } else if (name === 'DESCRIPTION') {
+        var parts = [];
+        widgets.forEach(function (widget) {
+          if (!widget || widget.widget_type !== 'DESCRIPTION_ROW') return;
+          var text = clean(widget.data && widget.data.text);
+          if (text) parts.push(text);
+        });
+        if (parts.length) out.description = parts.join('\n\n');
+      } else {
+        collect(widgets);
+      }
+    });
+
+    return out;
+  }
+
+  // MARK: - Cards
+
+  function appendRow(row, gen) {
+    var fragment = els.template.content.cloneNode(true);
+    var card = fragment.querySelector('.card');
+    card.dataset.token = row.token;
+
+    var title = card.querySelector('.title');
+    title.textContent = row.title || 'آگهی بدون عنوان';
+
+    var price = card.querySelector('.price');
+    if (row.price) {
+      price.textContent = row.price;
+      price.hidden = false;
+    }
+
+    var tag = card.querySelector('.tag');
+    if (row.highlight) {
+      tag.textContent = row.highlight;
+      tag.hidden = false;
+    }
+
+    var top = card.querySelector('.top');
+    if (row.topText) {
+      top.textContent = row.topText;
+      top.hidden = false;
+    }
+
+    var loc = card.querySelector('.loc');
+    var locText = row.location || row.district;
+    if (locText) {
+      card.querySelector('.loc-text').textContent = locText;
+      loc.hidden = false;
+    }
+
+    var item = { token: row.token, el: card, gen: gen, state: 'loading' };
+
+    var retry = card.querySelector('.retry');
+    retry.addEventListener('click', function () {
+      if (item.gen !== state.generation) return;
+      item.state = 'loading';
+      card.classList.remove('is-failed');
+      card.classList.add('is-loading');
+      card.querySelector('.d-error').hidden = true;
+      card.querySelector('.d-loading').hidden = false;
+      enqueueDetail(item);
+    });
+
+    els.list.appendChild(fragment);
+    enqueueDetail(item);
+  }
+
+  function renderDetails(item, details) {
+    var card = item.el;
+    card.classList.remove('is-loading');
+    card.querySelector('.d-loading').hidden = true;
+    card.querySelector('.d-error').hidden = true;
+
+    var subtitle = card.querySelector('.subtitle');
+    if (details.subtitle) {
+      subtitle.textContent = details.subtitle;
+      subtitle.hidden = false;
+    }
+
+    var descPanel = card.querySelector('.desc-panel');
+    if (details.description) {
+      card.querySelector('.desc').textContent = details.description;
+      descPanel.hidden = false;
+    }
+
+    var facts = card.querySelector('.facts');
+    if (details.facts.length) {
+      details.facts.forEach(function (pair) {
+        var row = document.createElement('div');
+        row.className = 'fact';
+        var dt = document.createElement('dt');
+        dt.textContent = pair[0];
+        var dd = document.createElement('dd');
+        dd.textContent = pair[1];
+        row.appendChild(dt);
+        row.appendChild(dd);
+        facts.appendChild(row);
+      });
+      facts.hidden = false;
+    }
+
+    var featurePanel = card.querySelector('.features-panel');
+    if (details.features.length) {
+      card.querySelector('.features').textContent = details.features.join('، ');
+      featurePanel.hidden = false;
+    }
+
+    var date = card.querySelector('.date');
+    if (details.dateText) {
+      date.textContent = details.dateText;
+      date.hidden = false;
+    }
+
+    var chipsWrap = card.querySelector('.chips');
+    if (details.chips.length) {
+      details.chips.forEach(function (text) {
+        var chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = text;
+        chipsWrap.appendChild(chip);
+      });
+      chipsWrap.hidden = false;
+    }
+  }
+
+  function showDetailError(item) {
+    var card = item.el;
+    card.classList.remove('is-loading');
+    card.classList.add('is-failed');
+    card.querySelector('.d-loading').hidden = true;
+    card.querySelector('.d-error').hidden = false;
+  }
+
+  // MARK: - Detail queue (حداکثر ۶ درخواست هم‌زمان)
+
+  function enqueueDetail(item) {
+    state.detailQueue.push(item);
+    pumpDetails();
+  }
+
+  function pumpDetails() {
+    while (state.activeDetails < MAX_DETAILS && state.detailQueue.length) {
+      var item = state.detailQueue.shift();
+      if (item.gen !== state.generation || !item.el.isConnected) continue;
+      state.activeDetails += 1;
+      fetchDetail(item);
+    }
+  }
+
+  function fetchDetail(item) {
+    fetch('/api/post/' + encodeURIComponent(item.token))
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (root) {
+        if (item.gen !== state.generation || !item.el.isConnected) return;
+        renderDetails(item, parseDetails(root));
+      })
+      .catch(function () {
+        if (item.gen !== state.generation || !item.el.isConnected) return;
+        showDetailError(item);
+      })
+      .then(function () {
+        if (item.gen === state.generation) {
+          state.activeDetails = Math.max(0, state.activeDetails - 1);
+          pumpDetails();
+        }
+      });
+  }
+
+  // MARK: - Pages
+
+  function fetchPage(initial) {
+    var gen = state.generation;
+
+    if (initial) state.loading = true;
+    else state.loadingMore = true;
+    state.loadError = null;
+    render();
+
+    var body = { category: state.category.slug };
+    if (!initial && state.nextPagination) body.pagination_data = state.nextPagination;
+
+    fetch('/api/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (root) {
+        if (gen !== state.generation) return;
+
+        var rows = parseRows(root);
+        var pagination = root.pagination || {};
+        var next = pagination.data && typeof pagination.data === 'object' ? pagination.data : null;
+        state.nextPagination = next;
+        state.hasMore = Boolean(pagination.has_next_page) && Boolean(next);
+
+        var added = 0;
+        rows.forEach(function (row) {
+          if (state.seen.has(row.token)) return;
+          state.seen.add(row.token);
+          appendRow(row, gen);
+          added += 1;
+        });
+
+        if (added === 0) state.hasMore = false;
+        state.loadError = null;
+        state.updatedAt = new Date();
+      })
+      .catch(function () {
+        if (gen !== state.generation) return;
+        state.loadError = state.seen.size === 0
+          ? 'ارتباط با دیوار برقرار نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.'
+          : 'دریافت آگهی‌های بیشتر ممکن نشد.';
+      })
+      .then(function () {
+        if (gen !== state.generation) return;
+        state.loading = false;
+        state.loadingMore = false;
+        render();
+        window.setTimeout(maybeLoadMore, 60);
+      });
+  }
+
+  function reload() {
+    state.generation += 1;
+    state.seen = new Set();
+    state.nextPagination = null;
+    state.hasMore = false;
+    state.loadError = null;
+    state.updatedAt = null;
+    state.detailQueue = [];
+    state.activeDetails = 0;
+    state.loading = false;
+    state.loadingMore = false;
+    els.list.replaceChildren();
+    render();
+    fetchPage(true);
+  }
+
+  // MARK: - Infinite scroll
+
+  function maybeLoadMore() {
+    if (!state.hasMore || state.loading || state.loadingMore || state.loadError) return;
+    if (!state.nextPagination) return;
+    var rect = els.sentinel.getBoundingClientRect();
+    if (rect.top <= window.innerHeight + 600) {
+      fetchPage(false);
+    }
+  }
+
+  var observer = new IntersectionObserver(function (entries) {
+    var visible = entries.some(function (entry) { return entry.isIntersecting; });
+    if (visible) maybeLoadMore();
+  }, { rootMargin: '400px 0px' });
+  observer.observe(els.sentinel);
+
+  // MARK: - Events
+
+  els.refresh.addEventListener('click', reload);
+  els.stateRetry.addEventListener('click', reload);
+  els.footerRetry.addEventListener('click', function () {
+    if (!state.loading && !state.loadingMore) fetchPage(false);
+  });
+
+  function syncTopbarHeight() {
+    var topbar = document.querySelector('.topbar');
+    if (topbar) {
+      document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+    }
+  }
+
+  window.addEventListener('scroll', maybeLoadMore, { passive: true });
+  window.addEventListener('resize', function () {
+    syncTopbarHeight();
+    maybeLoadMore();
+  }, { passive: true });
+
+  syncTopbarHeight();
+  renderCategories();
+  render();
+  reload();
+})();
+</script>
+</body>
+</html>
